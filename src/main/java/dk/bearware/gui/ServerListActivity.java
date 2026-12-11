@@ -1024,7 +1024,10 @@ public class ServerListActivity extends AppCompatActivity
             edit.clear();
             int count = saveLocalServersToPreferences(edit);
             edit.putInt(SERVER_COUNT_KEY, count);
-            edit.apply();
+            // Synchronous write: importServerEntries() restarts this activity
+            // right after saving, so an async apply() could lose the imported
+            // list if the process is killed before the write is flushed.
+            edit.commit();
         }
     }
 
