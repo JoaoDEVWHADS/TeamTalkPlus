@@ -472,7 +472,7 @@ public class ServerListActivity extends AppCompatActivity
                 fileSelectionStart();
             }
         } else if (id == R.id.action_export_serverlist) {
-            if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) || Permissions.WRITE_EXTERNAL_STORAGE.request(this)) {
+            if (canWriteToDownloads()) {
                 exportServers();
             }
         } else if (id == R.id.action_enter_joincode) {
@@ -513,7 +513,7 @@ public class ServerListActivity extends AppCompatActivity
                 confirmAndPublishServer(entry);
                 return true;
             } else if (id == R.id.action_exportsrv) {
-                if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) || Permissions.WRITE_EXTERNAL_STORAGE.request(this)) {
+                if (canWriteToDownloads()) {
                     exportServer(entry);
                 }
                 return true;
@@ -1408,7 +1408,7 @@ public class ServerListActivity extends AppCompatActivity
         } else if (actionId == R.id.action_publishsrv) {
             confirmAndPublishServer(entry);
         } else if (actionId == R.id.action_exportsrv) {
-            if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) || Permissions.WRITE_EXTERNAL_STORAGE.request(this)) {
+            if (canWriteToDownloads()) {
                 exportServer(entry);
             }
         } else if (actionId == R.id.action_editsrv) {
@@ -1478,6 +1478,16 @@ public class ServerListActivity extends AppCompatActivity
             }
         }
         return localServers;
+    }
+
+    // On Android 11+ a direct write to public Downloads needs all-files
+    // access. The old check `(SDK >= R) || WRITE_EXTERNAL_STORAGE.request()`
+    // skipped the permission request entirely on Android 11+ and then wrote
+    // anyway, so export always failed on a fresh install. Ask for
+    // MANAGE_EXTERNAL_STORAGE from this feature, as the comment in
+    // Permissions.requestAll() requires, and only write when it is granted.
+    private boolean canWriteToDownloads() {
+        return Permissions.ensureAllFilesAccess(this);
     }
 
     private File createExportFile(String fileName) {
