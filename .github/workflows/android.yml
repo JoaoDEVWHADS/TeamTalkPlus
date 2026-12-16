@@ -31,7 +31,12 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
+      # The real signing key is only required to publish (push to main).
+      # Pull request builds, including Dependabot's, never receive the
+      # repository secrets, so they sign with a throwaway keystore that
+      # only proves the code compiles; nothing is published from a PR.
       - name: Decode Keystore File
+        if: github.event_name == 'push'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
@@ -41,14 +46,21 @@ jobs:
           fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
 
+      - name: Generate Throwaway Keystore (PR test build)
+        if: github.event_name == 'pull_request'
+        run: |
+          keytool -genkeypair -keystore release.keystore -storepass teamtalk \
+            -keypass teamtalk -alias teamtalk -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=TeamTalkPlus PR test"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Release APK
         env:
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease writeBuildVersion -PupdateChannel=alpha
