@@ -62,8 +62,8 @@ jobs:
         id: version
         run: |
           VERSION_NAME=$(tr -d '\r\n' < build/generated-version.txt)
-          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
-            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss (sem -alpha)"
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}-stable$ ]]; then
+            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss-stable"
             exit 1
           fi
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
