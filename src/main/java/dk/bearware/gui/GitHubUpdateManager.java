@@ -10,10 +10,13 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
+import android.preference.PreferenceManager;
 import android.util.Log;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
+
+import dk.bearware.data.Preferences;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -28,7 +31,15 @@ import java.net.URL;
 
 public class GitHubUpdateManager {
     private static final String TAG = "GitHubUpdateManager";
-    private static final String REPO_URL = "https://api.github.com/repos/JoaoDEVWHADS/TeamTalkPlus/releases/latest";
+    // List endpoint, not /releases/latest: the latest endpoint never returns
+    // prereleases, so alpha builds would be invisible to the updater.
+    private static final String REPO_URL = "https://api.github.com/repos/JoaoDEVWHADS/TeamTalkPlus/releases?per_page=100";
+    // Builds carry the channel identifier at the end of the version/tag:
+    // alpha builds end in "-alpha" (e.g. v20261216.092327-alpha) and
+    // official/stable builds end in "-stable" (e.g. v20261216.092327-stable).
+    // Older official releases have no suffix and are still recognized.
+    static final String ALPHA_SUFFIX = "-alpha";
+    static final String STABLE_SUFFIX = "-stable";
     public static final int REQUEST_INSTALL_UNKNOWN_SOURCES = 10001;
     private final android.app.Activity activity;
     private static final String PREF_PENDING_APK = "pending_update_apk";
@@ -40,10 +51,40 @@ public class GitHubUpdateManager {
     }
 
     public void checkForUpdates() {
-        new CheckUpdateTask().execute();
+        android.content.SharedPreferences prefs =
+                PreferenceManager.getDefaultSharedPreferences(activity);
+        boolean autoCheck = prefs.getBoolean(Preferences.PREF_UPDATE_AUTO_CHECK, true);
+        if (!autoCheck) {
+            Log.d(TAG, "Automatic update check is disabled in preferences");
+            return;
+        }
+        boolean includeAlpha = prefs.getBoolean(Preferences.PREF_UPDATE_ALPHA_CHECK, false);
+        new CheckUpdateTask(includeAlpha).execute();
+    }
+
+    static boolean isAlphaTag(String tagName) {
+        return tagName != null && tagName.trim().toLowerCase().endsWith(ALPHA_SUFFIX);
+    }
+
+    // The channel identifier does not change the version number itself.
+    private static String stripChannelSuffix(String value) {
+        String lower = value.toLowerCase();
+        if (lower.endsWith(ALPHA_SUFFIX)) {
+            return value.substring(0, value.length() - ALPHA_SUFFIX.length());
+        }
+        if (lower.endsWith(STABLE_SUFFIX)) {
+            return value.substring(0, value.length() - STABLE_SUFFIX.length());
+        }
+        return value;
     }
 
     private class CheckUpdateTask extends AsyncTask<Void, Void, UpdateInfo> {
+        private final boolean includeAlpha;
+
+        CheckUpdateTask(boolean includeAlpha) {
+            this.includeAlpha = includeAlpha;
+        }
+
         @Override
         protected UpdateInfo doInBackground(Void... voids) {
             try {
@@ -62,22 +103,44 @@ public class GitHubUpdateManager {
                     connection.disconnect();
 
                     Gson gson = new Gson();
-                    JsonObject release = gson.fromJson(response, JsonObject.class);
-                    String tagName = release.get("tag_name").getAsString();
-                    String downloadUrl = null;
+                    JsonArray releases = gson.fromJson(response, JsonArray.class);
+                    UpdateInfo best = null;
 
-                    JsonArray assets = release.getAsJsonArray("assets");
-                    for (int i = 0; i < assets.size(); i++) {
-                        JsonObject asset = assets.get(i).getAsJsonObject();
-                        if (asset.get("name").getAsString().endsWith(".apk")) {
-                            downloadUrl = asset.get("browser_download_url").getAsString();
-                            break;
+                    for (int r = 0; r < releases.size(); r++) {
+                        JsonObject release = releases.get(r).getAsJsonObject();
+                        if (release.has("draft") && release.get("draft").getAsBoolean()) {
+                            continue;
+                        }
+                        String tagName = release.get("tag_name").getAsString();
+                        boolean alpha = isAlphaTag(tagName);
+                        boolean prerelease = release.has("prerelease")
+                                && release.get("prerelease").getAsBoolean();
+                        // Official means no alpha identifier and not a prerelease.
+                        // Alpha is only considered when the user opted in.
+                        if (alpha || prerelease) {
+                            if (!includeAlpha || !alpha) {
+                                continue;
+                            }
+                        }
+
+                        String downloadUrl = null;
+                        JsonArray assets = release.getAsJsonArray("assets");
+                        for (int i = 0; i < assets.size(); i++) {
+                            JsonObject asset = assets.get(i).getAsJsonObject();
+                            if (asset.get("name").getAsString().endsWith(".apk")) {
+                                downloadUrl = asset.get("browser_download_url").getAsString();
+                                break;
+                            }
+                        }
+                        if (downloadUrl == null) {
+                            continue;
+                        }
+                        if (best == null || compareVersions(tagName, best.tagName) > 0) {
+                            best = new UpdateInfo(tagName, downloadUrl, alpha);
                         }
                     }
 
-                    if (downloadUrl != null) {
-                        return new UpdateInfo(tagName, downloadUrl);
-                    }
+                    return best;
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Error checking for updates", e);
@@ -168,6 +231,7 @@ public class GitHubUpdateManager {
         if (value.startsWith("v")) {
             value = value.substring(1);
         }
+        value = stripChannelSuffix(value);
 
         // Current/legacy format: yyyyMMdd.HHmmss (example: 20260908.123456)
         if (value.matches("\\d{8}\\.\\d{6}")) {
@@ -198,6 +262,7 @@ public class GitHubUpdateManager {
         if (version == null) return false;
         String value = version.trim();
         if (value.startsWith("v")) value = value.substring(1);
+        value = stripChannelSuffix(value);
         return value.matches("\\d{4}-\\d{2}-\\d{2}\\.\\d{4}");
     }
 
@@ -226,10 +291,12 @@ public class GitHubUpdateManager {
     private static class UpdateInfo {
         String tagName;
         String downloadUrl;
+        boolean alpha;
 
-        UpdateInfo(String tagName, String downloadUrl) {
+        UpdateInfo(String tagName, String downloadUrl, boolean alpha) {
             this.tagName = tagName;
             this.downloadUrl = downloadUrl;
+            this.alpha = alpha;
         }
     }
 

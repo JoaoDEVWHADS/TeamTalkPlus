@@ -124,11 +124,34 @@ public enum Permissions {
                 intent = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
                 activity.startActivity(intent);
             }
-            pending = true;
+            // No permission-result callback exists for the Settings screen,
+            // so do not leave this permission pending: a stuck pending flag
+            // would queue every later runtime permission request forever.
+            // Callers re-check isGranted() when the user comes back.
+            pending = false;
             return;
         }
         ActivityCompat.requestPermissions(activity, new String[]{id}, ordinal() + 1);
         pending = true;
+    }
+
+    // Feature-specific all-files access, for export and channel-file
+    // download on Android 11+. The Settings screen opened for
+    // MANAGE_EXTERNAL_STORAGE has no permission-result callback, so it must
+    // not leave this permission stuck in the pending queue (see emitRequest).
+    // Returns true when writing to public Downloads is allowed now; when it
+    // returns false the caller must abort the write and let the user retry
+    // after granting access in Settings.
+    public static boolean ensureAllFilesAccess(@NonNull Activity activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return WRITE_EXTERNAL_STORAGE.request(activity);
+        }
+        if (MANAGE_EXTERNAL_STORAGE.isGranted(activity)) {
+            return true;
+        }
+        Toast.makeText(activity.getBaseContext(), R.string.permission_manage_storage, Toast.LENGTH_LONG).show();
+        MANAGE_EXTERNAL_STORAGE.emitRequest(activity);
+        return false;
     }
 
     public static void requestAll(@NonNull Activity activity) {

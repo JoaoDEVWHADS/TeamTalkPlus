@@ -1,4 +1,7 @@
-name: Android CI/CD Build
+# Alpha channel: every push to main publishes an alpha prerelease.
+# Official/stable releases are manual only, from the stable branch
+# (see stable.yml).
+name: Android Alpha Build
 
 on:
   push:
@@ -7,15 +10,13 @@ on:
   pull_request:
     branches:
       - main
-  workflow_dispatch: # Permite trigger manual
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   build:
-    name: Build Signed Release APK
+    name: Build Signed Alpha APK
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +31,12 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
+      # The real signing key is only required to publish (push to main).
+      # Pull request builds, including Dependabot's, never receive the
+      # repository secrets, so they sign with a throwaway keystore that
+      # only proves the code compiles; nothing is published from a PR.
       - name: Decode Keystore File
+        if: github.event_name == 'push'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
@@ -40,24 +46,31 @@ jobs:
           fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
 
+      - name: Generate Throwaway Keystore (PR test build)
+        if: github.event_name == 'pull_request'
+        run: |
+          keytool -genkeypair -keystore release.keystore -storepass teamtalk \
+            -keypass teamtalk -alias teamtalk -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=TeamTalkPlus PR test"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Release APK
         env:
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ github.event_name == 'pull_request' && 'teamtalk' || secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease writeBuildVersion
+          ./gradlew assembleRelease writeBuildVersion -PupdateChannel=alpha
 
       - name: Read Build Version (legacy updater format)
         id: version
         run: |
           VERSION_NAME=$(tr -d '\r\n' < build/generated-version.txt)
-          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
-            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss"
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}-alpha$ ]]; then
+            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss-alpha"
             exit 1
           fi
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
@@ -71,7 +84,7 @@ jobs:
           name: TeamTalk-APK
           path: build/outputs/apk/release/TeamTalk.apk
 
-      - name: Create Tag and Release
+      - name: Create Tag and Alpha Prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,31 +97,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
           # Criar e push tag
-          git tag -a "${TAG}" -m "Release ${VERSION}"
+          git tag -a "${TAG}" -m "Alpha release ${VERSION}"
           git push origin "${TAG}"
           
           # Criar release com APK
           gh release create "${TAG}" \
             build/outputs/apk/release/TeamTalk.apk \
             --title "TeamTalk Plus v${VERSION}" \
+            --prerelease \
             --generate-notes
 
-  automerge:
-    name: Auto-merge Dependabot PRs
-    needs: build
-    runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]' && github.event_name == 'pull_request'
-    steps:
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v2
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-
-      - name: Approve and merge PR
-        run: |
-          gh pr review --approve "$PR_URL"
-          gh pr merge --auto --merge "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

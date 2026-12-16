@@ -646,12 +646,13 @@ public class Utils {
 
         // Android's XML parser varies by API/runtime. Some versions throw
         // ParserConfigurationException for otherwise standard hardening features.
-        // Reject dangerous declarations ourselves, then enable every supported
-        // parser protection individually instead of making XML parsing fail.
-        String upperXml = xml.toUpperCase(java.util.Locale.ROOT);
-        if (upperXml.contains("<!DOCTYPE") || upperXml.contains("<!ENTITY")) {
-            throw new IllegalArgumentException("DOCTYPE and ENTITY declarations are not allowed");
-        }
+        // Enable every supported parser protection individually instead of
+        // making XML parsing fail. Files exported by the desktop client can
+        // carry a DOCTYPE declaration, so strip DOCTYPE/ENTITY declarations
+        // instead of rejecting the whole file: with external entities and
+        // DTD loading disabled below, the stripped declarations cannot be
+        // used to load external content.
+        String sanitizedXml = stripDoctypeAndEntityDeclarations(xml);
 
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         setXmlFeatureIfSupported(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -671,7 +672,37 @@ public class Utils {
             // Older Android parsers may not expose these JAXP attributes.
         }
         DocumentBuilder builder = factory.newDocumentBuilder();
-        return builder.parse(new InputSource(new StringReader(xml)));
+        return builder.parse(new InputSource(new StringReader(sanitizedXml)));
+    }
+
+    // Remove <!DOCTYPE ...> (including an internal subset in [...]) and
+    // standalone <!ENTITY ...> declarations. Returns the input unchanged
+    // when no such declaration is present. A malformed declaration with no
+    // closing '>' is left in place so the parser still rejects it.
+    private static String stripDoctypeAndEntityDeclarations(String xml) {
+        String result = xml;
+        for (String marker : new String[]{"<!DOCTYPE", "<!ENTITY"}) {
+            while (true) {
+                int start = result.toUpperCase(java.util.Locale.ROOT).indexOf(marker);
+                if (start < 0) {
+                    break;
+                }
+                int end = result.indexOf('>', start);
+                int subsetStart = result.indexOf('[', start);
+                if (subsetStart >= 0 && (end < 0 || subsetStart < end)) {
+                    int subsetEnd = result.indexOf("]>", subsetStart);
+                    if (subsetEnd < 0) {
+                        break;
+                    }
+                    end = subsetEnd + 1;
+                }
+                if (end < 0) {
+                    break;
+                }
+                result = result.substring(0, start) + result.substring(end + 1);
+            }
+        }
+        return result;
     }
 
     private static void setXmlFeatureIfSupported(DocumentBuilderFactory factory, String feature, boolean enabled) {
@@ -693,6 +724,9 @@ public class Utils {
             return servers;
         }
 
+        if (doc.getDocumentElement() == null) {
+            return servers;
+        }
         doc.getDocumentElement().normalize();
 
         NodeList nList = doc.getElementsByTagName("host");

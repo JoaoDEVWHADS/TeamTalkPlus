@@ -1121,4 +1121,9 @@
     <string name="pref_title_all_channel_leave">Utilizadores saem de outros canais</string>
     <string name="pref_summary_all_channel_leave">Anunciar utilizadores que saem de outros canais</string>
     <string name="cancel_transfer_confirmation">Cancelar a transferência de %1$s?</string>
+    <string name="pref_header_updates">Atualizações</string>
+    <string name="pref_title_update_auto_check">Verificar atualizações automaticamente</string>
+    <string name="pref_summary_update_auto_check">Verificar se existe uma nova versão ao abrir a aplicação</string>
+    <string name="pref_title_update_alpha_check">Verificar atualizações alpha</string>
+    <string name="pref_summary_update_alpha_check">Verificar também versões alpha, não apenas lançamentos oficiais</string>
 </resources>

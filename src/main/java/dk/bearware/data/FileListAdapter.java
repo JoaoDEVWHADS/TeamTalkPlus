@@ -236,7 +236,11 @@ implements Comparator<RemoteFile>, ClientEventListener.OnFileTransferListener {
                 }
             } else if (v.getId() == R.id.download_btn) {
                 {
-                if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) || Permissions.WRITE_EXTERNAL_STORAGE.request(activity)) {
+                // Same all-files-access gate as server export: on Android 11+
+                // a direct write to public Downloads fails without
+                // MANAGE_EXTERNAL_STORAGE, so ask for it here and only
+                // download once it is granted.
+                if (Permissions.ensureAllFilesAccess(activity)) {
                 File dlPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 if (dlPath.mkdirs() || dlPath.isDirectory()) {
                 final File localFile = new File(dlPath, remoteFile.szFileName);
