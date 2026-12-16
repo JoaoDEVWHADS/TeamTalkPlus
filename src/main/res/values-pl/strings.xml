@@ -1072,4 +1072,9 @@ Przez: %3$s</string>
     <string name="unknown_sources_msg">Aby zainstalować aktualizację, musisz zezwolić na instalację aplikacji z nieznanych źródeł dla tej aplikacji.</string>
     <string name="action_settings_title">Ustawienia</string>
     <string name="root_server">Korzeń serwera</string>
+    <string name="pref_header_updates">Aktualizacje</string>
+    <string name="pref_title_update_auto_check">Automatycznie sprawdzaj aktualizacje</string>
+    <string name="pref_summary_update_auto_check">Sprawdzaj dostępność nowej wersji po otwarciu aplikacji</string>
+    <string name="pref_title_update_alpha_check">Sprawdzaj aktualizacje alpha</string>
+    <string name="pref_summary_update_alpha_check">Sprawdzaj także wersje alpha, nie tylko oficjalne wydania</string>
 </resources>

@@ -1070,4 +1070,9 @@
     <string name="unknown_sources_msg">لتثبيت التحديث، تحتاج إلى السماح بتثبيت التطبيقات من مصادر غير معروفة لهذا التطبيق.</string>
     <string name="action_settings_title">الإعدادات</string>
     <string name="root_server">جذر الخادم</string>
+    <string name="pref_header_updates">التحديثات</string>
+    <string name="pref_title_update_auto_check">التحقق من التحديثات تلقائيًا</string>
+    <string name="pref_summary_update_auto_check">التحقق من وجود إصدار جديد عند فتح التطبيق</string>
+    <string name="pref_title_update_alpha_check">التحقق من تحديثات ألفا</string>
+    <string name="pref_summary_update_alpha_check">التحقق أيضًا من إصدارات ألفا، وليس الإصدارات الرسمية فقط</string>
 </resources>
