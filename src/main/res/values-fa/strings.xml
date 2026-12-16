@@ -1076,4 +1076,9 @@
     <string name="unknown_sources_msg">برای نصب به‌روزرسانی، باید اجازه نصب برنامه‌ها از منابع ناشناخته را برای این برنامه صادر کنید.</string>
     <string name="action_settings_title">تنظیمات</string>
     <string name="root_server">ریشه سرور</string>
+    <string name="pref_header_updates">به‌روزرسانی‌ها</string>
+    <string name="pref_title_update_auto_check">بررسی خودکار به‌روزرسانی‌ها</string>
+    <string name="pref_summary_update_auto_check">هنگام باز شدن برنامه، نسخه جدید بررسی شود</string>
+    <string name="pref_title_update_alpha_check">بررسی به‌روزرسانی‌های آلفا</string>
+    <string name="pref_summary_update_alpha_check">نسخه‌های آلفا نیز بررسی شوند، نه فقط نسخه‌های رسمی</string>
 </resources>

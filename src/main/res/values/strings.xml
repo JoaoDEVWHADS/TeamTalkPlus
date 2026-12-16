@@ -1132,4 +1132,9 @@
     <string name="pref_title_all_channel_leave">Users leave other channels</string>
     <string name="pref_summary_all_channel_leave">Announce users leaving other channels</string>
     <string name="cancel_transfer_confirmation">Cancel transfer of %1$s?</string>
+    <string name="pref_header_updates">Updates</string>
+    <string name="pref_title_update_auto_check">Check for updates automatically</string>
+    <string name="pref_summary_update_auto_check">Check for a new version when the app opens</string>
+    <string name="pref_title_update_alpha_check">Check for alpha updates</string>
+    <string name="pref_summary_update_alpha_check">Also check for alpha versions, not only official releases</string>
 </resources>
