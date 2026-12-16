@@ -12,6 +12,20 @@ plugins {
     id 'com.android.application' version '9.1.0'
 }
 
+// Single source of truth for the app build version.
+// Builds are identified by the channel suffix in the version name:
+// alpha builds get "-alpha" (e.g. 20261216.092327-alpha, via
+// -PupdateChannel=alpha from the alpha workflow) and official/stable
+// builds get "-stable" (e.g. 20261216.092327-stable, the default).
+// versionCode stays the build timestamp either way, so it always
+// increases across channels.
+def updateChannel = (project.findProperty('updateChannel') ?: 'stable').toString().toLowerCase()
+def buildTimestamp = new Date()
+def buildTimeZone = TimeZone.getTimeZone('UTC')
+def generatedVersionName = buildTimestamp.format('yyyyMMdd.HHmmss', buildTimeZone) +
+        (updateChannel == 'alpha' ? '-alpha' : '-stable')
+def generatedVersionCode = (buildTimestamp.time / 1000L) as int
+
 android {
     namespace = 'dk.bearware.gui'
     compileSdk 35
@@ -28,10 +42,9 @@ android {
         applicationId = 'com.teamtalk.plus'
         minSdk 21
         targetSdk 35
-        versionCode 53408
-        versionName '5.34.8'
+        versionCode generatedVersionCode
+        versionName generatedVersionName
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
-        buildConfigField "String", "BUILD_TIME", "\"${new Date().format('yyyy-MM-dd HH:mm:ss')}\""
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -112,4 +125,13 @@ dependencies {
     implementation files('libs/TeamTalk5.jar')
 
     add("kotlinCompilerClasspath", "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.0-Beta1")
+}
+
+
+tasks.register("writeBuildVersion") {
+    def versionFile = layout.buildDirectory.file("generated-version.txt")
+    outputs.file(versionFile)
+    doLast {
+        versionFile.get().asFile.text = generatedVersionName + System.lineSeparator()
+    }
 }
