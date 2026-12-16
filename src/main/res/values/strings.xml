@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">TeamTalk Plus</string>
     <string name="action_add">Add</string>
     <string name="action_banchan">Ban from current channel</string>
     <string name="action_reply">Reply</string>
@@ -992,6 +993,20 @@
     <string name="tab_less">Less...</string>
     <string name="user_type_admin">Administrator</string>
     <string name="user_type_default">Default User</string>
+    <string name="user_type_disabled">Disabled</string>
+    <string name="user_type_unknown">Unknown</string>
+    <string name="account_col_username">Username</string>
+    <string name="account_col_password">Password</string>
+    <string name="account_col_usertype">User Type</string>
+    <string name="account_col_note">Note</string>
+    <string name="account_col_channel">Channel</string>
+    <string name="account_col_modified">Modified</string>
+    <string name="account_col_lastlogin">Last Login</string>
+    <string name="account_field_password">Password: %1$s</string>
+    <string name="account_field_channel">Channel: %1$s</string>
+    <string name="account_field_modified">Modified: %1$s</string>
+    <string name="account_field_lastlogin">Last Login: %1$s</string>
+    <string name="account_field_note">Note: %1$s</string>
     <string name="last_modified">Last Modified: %1$s</string>
     <string name="title_user_type">User Type:</string>
     <string name="title_publish_server">Publish Server</string>
@@ -1079,4 +1094,47 @@
     <string name="unknown_sources_msg">To install the update, you need to allow installation of apps from unknown sources for this app.</string>
     <string name="action_settings_title">Settings</string>
     <string name="root_server">Root Server</string>
+    <string name="err_server_name_required">Server name is required</string>
+    <string name="err_invalid_number">Enter a valid number</string>
+    <string name="action_pause">Pause stream</string>
+    <string name="action_resume">Resume stream</string>
+    <string name="action_allowvoice">Allow voice transmission for everyone</string>
+    <string name="action_disallowvoice">Disallow voice transmission for everyone</string>
+    <string name="action_allowvideo">Allow video transmission for everyone</string>
+    <string name="action_disallowvideo">Disallow video transmission for everyone</string>
+    <string name="action_allowdesktop">Allow desktop transmission for everyone</string>
+    <string name="action_disallowdesktop">Disallow desktop transmission for everyone</string>
+    <string name="action_allowmedia">Allow media files transmission for everyone</string>
+    <string name="action_disallowmedia">Disallow media files transmission for everyone</string>
+    <string name="action_allowchanmsg">Allow channel text messages for everyone</string>
+    <string name="action_disallowchanmsg">Disallow channel text messages for everyone</string>
+    <string name="action_cancel">Cancel download</string>
+    <string name="action_copymessage">Copy Content Only</string>
+    <string name="action_copyname">Copy Name</string>
+    <string name="action_deletemessage">Delete</string>
+    <string name="action_downloadfile">Download file</string>
+    <string name="action_removefile">Remove file</string>
+    <string name="action_enter_joincode">Enter Join Code</string>
+    <string name="text_specify_joincode">Server Join Code</string>
+    <string name="err_enter_joincode">Incorrect Join Code for server</string>
+    <string name="pref_title_joincode">Join Code for Easy Login</string>
+    <string name="text_joincode">Join Code</string>
+    <string name="text_copy">Copy</string>
+    <string name="text_no_browser">No app found to open this link</string>
+    <string name="msg_joincode_copied">Join Code copied</string>
+    <string name="user_prop_title_mute_voice_left">Mute Left Voice</string>
+    <string name="user_prop_title_mute_voice_right">Mute Right Voice</string>
+    <string name="user_prop_title_mute_media_left">Mute Left Media File</string>
+    <string name="user_prop_title_mute_media_right">Mute Right Media File</string>
+
+    <string name="pref_title_all_channel_join">Users join other channels</string>
+    <string name="pref_summary_all_channel_join">Announce users joining other channels</string>
+    <string name="pref_title_all_channel_leave">Users leave other channels</string>
+    <string name="pref_summary_all_channel_leave">Announce users leaving other channels</string>
+    <string name="cancel_transfer_confirmation">Cancel transfer of %1$s?</string>
+    <string name="pref_header_updates">Updates</string>
+    <string name="pref_title_update_auto_check">Check for updates automatically</string>
+    <string name="pref_summary_update_auto_check">Check for a new version when the app opens</string>
+    <string name="pref_title_update_alpha_check">Check for alpha updates</string>
+    <string name="pref_summary_update_alpha_check">Also check for alpha versions, not only official releases</string>
 </resources>
