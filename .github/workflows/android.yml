@@ -1,4 +1,7 @@
-name: Android CI/CD Build
+# Alpha channel: every push to main publishes an alpha prerelease.
+# Official/stable releases are manual only, from the stable branch
+# (see stable.yml).
+name: Android Alpha Build
 
 on:
   push:
@@ -7,7 +10,6 @@ on:
   pull_request:
     branches:
       - main
-  workflow_dispatch: # Permite trigger manual
 
 permissions:
   contents: write
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Signed Release APK
+    name: Build Signed Alpha APK
     runs-on: ubuntu-latest
 
     steps:
@@ -50,14 +52,14 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease writeBuildVersion
+          ./gradlew assembleRelease writeBuildVersion -PupdateChannel=alpha
 
       - name: Read Build Version (legacy updater format)
         id: version
         run: |
           VERSION_NAME=$(tr -d '\r\n' < build/generated-version.txt)
-          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
-            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss"
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}-alpha$ ]]; then
+            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss-alpha"
             exit 1
           fi
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
@@ -71,7 +73,7 @@ jobs:
           name: TeamTalk-APK
           path: build/outputs/apk/release/TeamTalk.apk
 
-      - name: Create Tag and Release
+      - name: Create Tag and Alpha Prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,13 +86,14 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
           # Criar e push tag
-          git tag -a "${TAG}" -m "Release ${VERSION}"
+          git tag -a "${TAG}" -m "Alpha release ${VERSION}"
           git push origin "${TAG}"
           
           # Criar release com APK
           gh release create "${TAG}" \
             build/outputs/apk/release/TeamTalk.apk \
             --title "TeamTalk Plus v${VERSION}" \
+            --prerelease \
             --generate-notes
 
   automerge:
