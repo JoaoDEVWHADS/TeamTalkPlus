@@ -13,6 +13,8 @@ public class Preferences {
             PREF_GENERAL_BEARWARE_USERNAME = "bearware_username",
             PREF_GENERAL_BEARWARE_TOKEN = "bearware_token",
             PREF_GENERAL_GENDER = "gender_list",
+            PREF_UPDATE_AUTO_CHECK = "pref_update_auto_check",
+            PREF_UPDATE_ALPHA_CHECK = "pref_update_alpha_check",
             PREF_LANGUAGE = "pref_language",
             PREF_TTS_LANGUAGE_BEHAVIOR = "pref_tts_language_behavior";
     public static final String

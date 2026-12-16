@@ -1,0 +1,96 @@
+# Official/stable channel: manual dispatch only, and only from the
+# stable branch. Pushes never publish an official release by themselves.
+# This file also lives on main because GitHub only offers workflow_dispatch
+# for workflows present on the default branch; the guard step below refuses
+# to run from any branch other than stable.
+name: Android Stable Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Signed Stable APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require stable branch
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/stable" ]; then
+            echo "Erro: a release estável só pode ser disparada a partir da branch stable."
+            echo "Branch escolhida: ${{ github.ref }}"
+            exit 1
+          fi
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Decode Keystore File
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "Erro: A secret RELEASE_KEYSTORE_BASE64 não está configurada no GitHub!"
+            exit 1
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease writeBuildVersion
+
+      - name: Read Build Version
+        id: version
+        run: |
+          VERSION_NAME=$(tr -d '\r\n' < build/generated-version.txt)
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
+            echo "Erro: versão '$VERSION_NAME' não está no formato yyyyMMdd.HHmmss (sem -alpha)"
+            exit 1
+          fi
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "TAG_NAME=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Versão do APK: ${VERSION_NAME}"
+          echo "Tag da release: v${VERSION_NAME}"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TeamTalk-APK
+          path: build/outputs/apk/release/TeamTalk.apk
+
+      - name: Create Tag and Official Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION_NAME }}"
+          TAG="${{ steps.version.outputs.TAG_NAME }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git tag -a "${TAG}" -m "Release ${VERSION}"
+          git push origin "${TAG}"
+
+          gh release create "${TAG}" \
+            build/outputs/apk/release/TeamTalk.apk \
+            --title "TeamTalk Plus v${VERSION}" \
+            --generate-notes

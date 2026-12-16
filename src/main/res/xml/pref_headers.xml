@@ -24,6 +24,9 @@
         android:fragment="dk.bearware.gui.PreferencesActivity$SoundSystemPreferenceFragment"
         android:title="@string/pref_header_soundsystem" />
     <header
+        android:fragment="dk.bearware.gui.PreferencesActivity$UpdatesPreferenceFragment"
+        android:title="@string/pref_header_updates" />
+    <header
         android:fragment="dk.bearware.gui.PreferencesActivity$AboutPreferenceFragment"
         android:title="@string/pref_cat_about" />
 
