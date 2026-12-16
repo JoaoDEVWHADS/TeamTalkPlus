@@ -2,14 +2,13 @@
 package dk.bearware.data;
 
 import android.content.Context;
-import android.content.pm.PackageManager.NameNotFoundException;
 import android.util.Log;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 import dk.bearware.TeamTalkBase;
+import dk.bearware.TeamTalk5;
 import dk.bearware.gui.BuildConfig;
 
 public class AppInfo {
@@ -26,22 +25,19 @@ public class AppInfo {
     public static String BEARWARE_REGISTRATION_WEBSITE = "http://www.bearware.dk";
 
     public static String getVersion(Context context) {
-        String version = "";
-        try {
-            version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-            version += " (" + BuildConfig.BUILD_TIME + ")";
-        }
-        catch(NameNotFoundException e) {
-            Log.e(TAG, "Unable to get version information");
-        }
-        return version;
+        return BuildConfig.VERSION_NAME;
     }
 
     public static String getDefautlUrlArgs(Context context) {
-        final String TEAMTALK_VERSION = "5.34.8";
         String appversion = getVersion(context);
+
+        // AppInfo can be queried before TeamTalkService is created. Ensure the JNI
+        // library is loaded before calling a native TeamTalkBase method.
+        TeamTalk5.loadLibrary();
+        String dllversion = TeamTalkBase.getVersion();
+
         return "client=" + APPNAME_SHORT + "&version="
-                + appversion + "&dllversion=" + TEAMTALK_VERSION + "&os=" + OSTYPE;
+                + appversion + "&dllversion=" + dllversion + "&os=" + OSTYPE;
     }
 
     public static String getServerListURL(Context context, boolean official, boolean unofficial) {
@@ -55,6 +51,16 @@ public class AppInfo {
     public static String getUpdateURL(Context context) {
         String urlToRead = "http://www.bearware.dk/teamtalk/tt5update.php?" + getDefautlUrlArgs(context);
         return urlToRead;
+    }
+
+    public static String getJoinCodeUrl(Context context, String joincode) {
+        try {
+            joincode = URLEncoder.encode(joincode, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            Log.e(TAG, "Failed to encode join code", e);
+        }
+        return String.format("https://www.bearware.dk/teamtalk/tt5servers.php?action=joincode&joincode=%s&%s",
+                joincode, getDefautlUrlArgs(context));
     }
 
     public static String getBearWareTokenUrl(Context context, String username, String password) {
