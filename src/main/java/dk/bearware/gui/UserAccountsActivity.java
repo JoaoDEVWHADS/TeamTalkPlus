@@ -33,6 +33,7 @@ import android.widget.AdapterView;
 import android.widget.Spinner;
 
 import dk.bearware.TeamTalkBase;
+import dk.bearware.ClientErrorMsg;
 import dk.bearware.UserAccount;
 import dk.bearware.backend.TeamTalkConnection;
 import dk.bearware.backend.TeamTalkConnectionListener;
@@ -43,7 +44,9 @@ import dk.bearware.data.ServerEntry;
 
 public class UserAccountsActivity extends AppCompatActivity implements 
         TeamTalkConnectionListener, 
-        ClientEventListener.OnCmdUserAccountListener {
+        ClientEventListener.OnCmdUserAccountListener,
+        ClientEventListener.OnCmdSuccessListener,
+        ClientEventListener.OnCmdErrorListener {
 
     private static final String TAG = "UserAccountsActivity";
     public static final String EXTRA_USERID = "userid";
@@ -55,6 +58,7 @@ public class UserAccountsActivity extends AppCompatActivity implements
     private EditText searchEdit;
     private Spinner sortSpinner;
     private boolean isAscending = true;
+    private final java.util.Map<Integer, String> pendingDeleteAccounts = new java.util.HashMap<>();
 
 
     @Override
@@ -133,7 +137,7 @@ public class UserAccountsActivity extends AppCompatActivity implements
         if (mConnection.isBound()) {
             if (getService() != null && getService().getTTInstance() != null) {
                 allAccounts.clear();
-                getClient().doListUserAccounts(0, 100);
+                getClient().doListUserAccounts(0, 100000);
             }
         }
     }
@@ -160,7 +164,9 @@ public class UserAccountsActivity extends AppCompatActivity implements
     @Override
     public void onServiceConnected(TeamTalkService service) {
         service.getEventHandler().registerOnCmdUserAccount(this, true);
-        getClient().doListUserAccounts(0, 100);
+        service.getEventHandler().registerOnCmdSuccess(this, true);
+        service.getEventHandler().registerOnCmdError(this, true);
+        getClient().doListUserAccounts(0, 100000);
     }
 
     @Override
@@ -172,7 +178,9 @@ public class UserAccountsActivity extends AppCompatActivity implements
 
             boolean found = false;
             for (int i = 0; i < allAccounts.size(); i++) {
-                if (allAccounts.get(i).szUsername.equals(useraccount.szUsername)) {
+                String existingUsername = allAccounts.get(i).szUsername;
+                String incomingUsername = useraccount.szUsername;
+                if (existingUsername == null ? incomingUsername == null : existingUsername.equals(incomingUsername)) {
                     allAccounts.set(i, useraccount);
                     found = true;
                     break;
@@ -192,7 +200,10 @@ public class UserAccountsActivity extends AppCompatActivity implements
         } else {
             String q = query.toLowerCase();
             for (UserAccount acc : allAccounts) {
-                if (acc.szUsername.toLowerCase().contains(q) || acc.szNote.toLowerCase().contains(q)) {
+                String username = acc.szUsername == null ? "" : acc.szUsername;
+                String note = acc.szNote == null ? "" : acc.szNote;
+                String channel = acc.szInitChannel == null ? "" : acc.szInitChannel;
+                if (username.toLowerCase().contains(q) || note.toLowerCase().contains(q) || channel.toLowerCase().contains(q)) {
                     filteredAccounts.add(acc);
                 }
             }
@@ -233,9 +244,15 @@ public class UserAccountsActivity extends AppCompatActivity implements
             intent.putExtra(UserAccountEditActivity.EXTRA_PASSWORD, account.szPassword);
             intent.putExtra(UserAccountEditActivity.EXTRA_USERTYPE, account.uUserType);
             intent.putExtra(UserAccountEditActivity.EXTRA_USERRIGHTS, account.uUserRights);
+            intent.putExtra(UserAccountEditActivity.EXTRA_USER_DATA, account.nUserData);
             intent.putExtra(UserAccountEditActivity.EXTRA_NOTE, account.szNote);
             intent.putExtra(UserAccountEditActivity.EXTRA_INIT_CHANNEL, account.szInitChannel);
             intent.putExtra(UserAccountEditActivity.EXTRA_OPERATOR_CHANNELS, account.autoOperatorChannels);
+            intent.putExtra(UserAccountEditActivity.EXTRA_AUDIO_CODEC_BPS_LIMIT, account.nAudioCodecBpsLimit);
+            if (account.abusePrevent != null) {
+                intent.putExtra(UserAccountEditActivity.EXTRA_ABUSE_COMMANDS_LIMIT, account.abusePrevent.nCommandsLimit);
+                intent.putExtra(UserAccountEditActivity.EXTRA_ABUSE_INTERVAL_MSEC, account.abusePrevent.nCommandsIntervalMSec);
+            }
             startActivity(intent);
         } else if (which == 1) {
             Intent intent = new Intent(this, UserAccountEditActivity.class);
@@ -244,9 +261,15 @@ public class UserAccountsActivity extends AppCompatActivity implements
             intent.putExtra(UserAccountEditActivity.EXTRA_PASSWORD, account.szPassword);
             intent.putExtra(UserAccountEditActivity.EXTRA_USERTYPE, account.uUserType);
             intent.putExtra(UserAccountEditActivity.EXTRA_USERRIGHTS, account.uUserRights);
+            intent.putExtra(UserAccountEditActivity.EXTRA_USER_DATA, account.nUserData);
             intent.putExtra(UserAccountEditActivity.EXTRA_NOTE, account.szNote);
             intent.putExtra(UserAccountEditActivity.EXTRA_INIT_CHANNEL, account.szInitChannel);
             intent.putExtra(UserAccountEditActivity.EXTRA_OPERATOR_CHANNELS, account.autoOperatorChannels);
+            intent.putExtra(UserAccountEditActivity.EXTRA_AUDIO_CODEC_BPS_LIMIT, account.nAudioCodecBpsLimit);
+            if (account.abusePrevent != null) {
+                intent.putExtra(UserAccountEditActivity.EXTRA_ABUSE_COMMANDS_LIMIT, account.abusePrevent.nCommandsLimit);
+                intent.putExtra(UserAccountEditActivity.EXTRA_ABUSE_INTERVAL_MSEC, account.abusePrevent.nCommandsIntervalMSec);
+            }
             startActivity(intent);
         } else if (which == 2) {
             confirmDelete(account);
@@ -263,6 +286,10 @@ public class UserAccountsActivity extends AppCompatActivity implements
             exportEntry.tcpport = server.tcpport;
             exportEntry.udpport = server.udpport;
             exportEntry.encrypted = server.encrypted;
+            exportEntry.cacert = server.cacert;
+            exportEntry.clientcert = server.clientcert;
+            exportEntry.clientcertkey = server.clientcertkey;
+            exportEntry.verifypeer = server.verifypeer;
             exportEntry.username = account.szUsername;
             exportEntry.password = account.szPassword;
             exportEntry.servername = server.servername;
@@ -283,12 +310,33 @@ public class UserAccountsActivity extends AppCompatActivity implements
                 .setTitle(R.string.dialog_confirm_delete)
                 .setMessage(getString(R.string.msg_confirm_delete_account, account.szUsername))
                 .setPositiveButton(android.R.string.yes, (dialog, which) -> {
-                    getClient().doDeleteUserAccount(account.szUsername);
-                    allAccounts.remove(account);
-                    filterAccounts(searchEdit.getText().toString());
+                    int cmdId = getClient().doDeleteUserAccount(account.szUsername);
+                    if (cmdId > 0) {
+                        pendingDeleteAccounts.put(cmdId, account.szUsername);
+                        Toast.makeText(this, R.string.text_cmd_processing, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.err_user_account_request_failed, Toast.LENGTH_SHORT).show();
+                    }
                 })
                 .setNegativeButton(android.R.string.no, null)
                 .show();
+    }
+
+    @Override
+    public void onCmdSuccess(int cmdId) {
+        String username = pendingDeleteAccounts.remove(cmdId);
+        if (username == null) return;
+        for (int i = allAccounts.size() - 1; i >= 0; i--) {
+            String existing = allAccounts.get(i).szUsername;
+            if (username.equals(existing)) allAccounts.remove(i);
+        }
+        filterAccounts(searchEdit.getText().toString());
+    }
+
+    @Override
+    public void onCmdError(int cmdId, ClientErrorMsg errmsg) {
+        if (pendingDeleteAccounts.remove(cmdId) == null) return;
+        Utils.notifyError(this, errmsg);
     }
 
     @Override
@@ -299,50 +347,98 @@ public class UserAccountsActivity extends AppCompatActivity implements
 
     private class UserAccountAdapter extends ArrayAdapter<UserAccount> {
         public UserAccountAdapter(Context context, List<UserAccount> accounts) {
-            super(context, android.R.layout.simple_list_item_2, accounts);
+            super(context, R.layout.item_user_account, accounts);
         }
 
         @NonNull
         @Override
         public View getView(int position, View convertView, @NonNull ViewGroup parent) {
             if (convertView == null) {
-                convertView = LayoutInflater.from(getContext()).inflate(android.R.layout.simple_list_item_2, parent, false);
+                convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_user_account, parent, false);
             }
             UserAccount account = getItem(position);
-            TextView text1 = convertView.findViewById(android.R.id.text1);
-            TextView text2 = convertView.findViewById(android.R.id.text2);
+            TextView textUsername = convertView.findViewById(R.id.account_username);
+            TextView textUserType = convertView.findViewById(R.id.account_usertype);
+            TextView textPasswordChannel = convertView.findViewById(R.id.account_password_channel);
+            TextView textDates = convertView.findViewById(R.id.account_dates);
+            TextView textNote = convertView.findViewById(R.id.account_note);
 
             if (account != null) {
-                String displayName = account.szUsername;
-                if (displayName == null || displayName.trim().isEmpty()) {
-                    displayName = getContext().getString(R.string.anonymous_account);
-                }
-                text1.setText(displayName);
-
-                StringBuilder details = new StringBuilder();
+                String username = (account.szUsername != null && !account.szUsername.trim().isEmpty()) 
+                        ? account.szUsername 
+                        : getContext().getString(R.string.anonymous_account);
                 
-                // User Type
+                String userTypeStr;
                 if ((account.uUserType & UserType.USERTYPE_ADMIN) == UserType.USERTYPE_ADMIN) {
-                    details.append(getContext().getString(R.string.user_type_admin));
+                    userTypeStr = getContext().getString(R.string.user_type_admin);
+                } else if ((account.uUserType & UserType.USERTYPE_DEFAULT) == UserType.USERTYPE_DEFAULT) {
+                    userTypeStr = getContext().getString(R.string.user_type_default);
+                } else if (account.uUserType == UserType.USERTYPE_NONE) {
+                    userTypeStr = getContext().getString(R.string.user_type_disabled);
                 } else {
-                    details.append(getContext().getString(R.string.user_type_default));
+                    userTypeStr = getContext().getString(R.string.user_type_unknown);
                 }
 
-                // Last Modified
-                if (account.szLastModified != null && !account.szLastModified.isEmpty()) {
-                    details.append(" | ").append(getContext().getString(R.string.last_modified, account.szLastModified));
-                }
+                String password = (account.szPassword != null) ? account.szPassword : "";
+                String channel = (account.szInitChannel != null) ? account.szInitChannel : "";
+                String modified = formatDateTime(account.szLastModified);
+                String lastLogin = formatDateTime(account.szLastLoginTime);
+                String note = (account.szNote != null) ? account.szNote : "";
 
-                // Note
-                if (account.szNote != null && !account.szNote.isEmpty()) {
-                    details.append("\n").append(account.szNote);
-                } else {
-                     details.append("\n").append(getContext().getString(R.string.no_note));
-                }
+                // Visual presentation (Qt 1:1 format)
+                textUsername.setText(username);
+                textUserType.setText(userTypeStr);
 
-                text2.setText(details.toString());
+                String pwdText = getContext().getString(R.string.account_field_password, password);
+                String chanText = getContext().getString(R.string.account_field_channel, channel);
+                textPasswordChannel.setText(pwdText + " | " + chanText);
+
+                String modText = getContext().getString(R.string.account_field_modified, modified);
+                String logText = getContext().getString(R.string.account_field_lastlogin, lastLogin);
+                textDates.setText(modText + " | " + logText);
+
+                textNote.setVisibility(View.VISIBLE);
+                textNote.setText(getContext().getString(R.string.account_field_note, note));
+
+                // Accessible text (Exact 1:1 with qtTeamTalk Qt::AccessibleTextRole)
+                String accessibleText = String.format("%s: %s, %s: %s, %s: %s, %s: %s, %s: %s, %s: %s, %s: %s",
+                        getContext().getString(R.string.account_col_username), username,
+                        getContext().getString(R.string.account_col_password), password,
+                        getContext().getString(R.string.account_col_usertype), userTypeStr,
+                        getContext().getString(R.string.account_col_note), note,
+                        getContext().getString(R.string.account_col_channel), channel,
+                        getContext().getString(R.string.account_col_modified), modified,
+                        getContext().getString(R.string.account_col_lastlogin), lastLogin);
+
+                convertView.setContentDescription(accessibleText);
             }
             return convertView;
         }
+    }
+
+    private static String formatDateTime(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "";
+        }
+        String s = raw.trim();
+        String[] patterns = {
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy/MM/dd HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "MMM dd yyyy HH:mm:ss"
+        };
+        for (String pattern : patterns) {
+            try {
+                java.text.SimpleDateFormat src = new java.text.SimpleDateFormat(pattern, java.util.Locale.US);
+                java.util.Date date = src.parse(s);
+                if (date != null) {
+                    java.text.SimpleDateFormat dest = new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault());
+                    return dest.format(date);
+                }
+            } catch (Exception ignored) {}
+        }
+        return s;
     }
 }

@@ -250,6 +250,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
             TtsPreferenceFragment.class.getName().replace('$', '.').equals(nameWithDot) ||
             SoundSystemPreferenceFragment.class.getName().replace('$', '.').equals(nameWithDot) ||
             DisplayPreferenceFragment.class.getName().replace('$', '.').equals(nameWithDot) ||
+            UpdatesPreferenceFragment.class.getName().replace('$', '.').equals(nameWithDot) ||
             AboutPreferenceFragment.class.getName().replace('$', '.').equals(nameWithDot);
         if (!isValid) {
             Log.w(TAG, "Invalid fragment: " + fragmentName + " (" + nameWithDot + ")");
@@ -692,6 +693,15 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                     return true;
                 });
             }
+        }
+    }
+
+    public static class UpdatesPreferenceFragment extends PreferenceFragment {
+        @Override
+        public void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            PreferenceManager.setDefaultValues(getActivity(), R.xml.pref_updates, false);
+            addPreferencesFromResource(R.xml.pref_updates);
         }
     }
 

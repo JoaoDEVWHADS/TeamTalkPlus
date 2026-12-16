@@ -171,6 +171,18 @@ public class Utils {
         return s;
     }
 
+    public static boolean sameBan(dk.bearware.BannedUser a, dk.bearware.BannedUser b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        return java.util.Objects.equals(a.szNickname, b.szNickname)
+                && java.util.Objects.equals(a.szUsername, b.szUsername)
+                && java.util.Objects.equals(a.szIPAddress, b.szIPAddress)
+                && java.util.Objects.equals(a.szChannelPath, b.szChannelPath)
+                && java.util.Objects.equals(a.szOwner, b.szOwner)
+                && java.util.Objects.equals(a.szBanTime, b.szBanTime)
+                && a.uBanTypes == b.uBanTypes;
+    }
+
     public static Intent putServerEntry(Intent intent, ServerEntry entry) {
         return intent.putExtra(ServerEntry.class.getName(), new Gson().toJson(entry));
     }
@@ -625,20 +637,96 @@ public class Utils {
         return sb.toString();
     }
 
+    private static final int MAX_SERVER_XML_CHARS = 2 * 1024 * 1024;
+
+    public static Document parseXmlDocument(String xml) throws Exception {
+        if (xml == null || xml.length() > MAX_SERVER_XML_CHARS) {
+            throw new IllegalArgumentException("XML document is empty or too large");
+        }
+
+        // Android's XML parser varies by API/runtime. Some versions throw
+        // ParserConfigurationException for otherwise standard hardening features.
+        // Enable every supported parser protection individually instead of
+        // making XML parsing fail. Files exported by the desktop client can
+        // carry a DOCTYPE declaration, so strip DOCTYPE/ENTITY declarations
+        // instead of rejecting the whole file: with external entities and
+        // DTD loading disabled below, the stripped declarations cannot be
+        // used to load external content.
+        String sanitizedXml = stripDoctypeAndEntityDeclarations(xml);
+
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        setXmlFeatureIfSupported(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
+        setXmlFeatureIfSupported(factory, "http://xml.org/sax/features/external-general-entities", false);
+        setXmlFeatureIfSupported(factory, "http://xml.org/sax/features/external-parameter-entities", false);
+        setXmlFeatureIfSupported(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        try {
+            factory.setXIncludeAware(false);
+        } catch (UnsupportedOperationException ignored) {
+            // Not implemented by some Android parsers.
+        }
+        factory.setExpandEntityReferences(false);
+        try {
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "");
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "");
+        } catch (IllegalArgumentException ignored) {
+            // Older Android parsers may not expose these JAXP attributes.
+        }
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        return builder.parse(new InputSource(new StringReader(sanitizedXml)));
+    }
+
+    // Remove <!DOCTYPE ...> (including an internal subset in [...]) and
+    // standalone <!ENTITY ...> declarations. Returns the input unchanged
+    // when no such declaration is present. A malformed declaration with no
+    // closing '>' is left in place so the parser still rejects it.
+    private static String stripDoctypeAndEntityDeclarations(String xml) {
+        String result = xml;
+        for (String marker : new String[]{"<!DOCTYPE", "<!ENTITY"}) {
+            while (true) {
+                int start = result.toUpperCase(java.util.Locale.ROOT).indexOf(marker);
+                if (start < 0) {
+                    break;
+                }
+                int end = result.indexOf('>', start);
+                int subsetStart = result.indexOf('[', start);
+                if (subsetStart >= 0 && (end < 0 || subsetStart < end)) {
+                    int subsetEnd = result.indexOf("]>", subsetStart);
+                    if (subsetEnd < 0) {
+                        break;
+                    }
+                    end = subsetEnd + 1;
+                }
+                if (end < 0) {
+                    break;
+                }
+                result = result.substring(0, start) + result.substring(end + 1);
+            }
+        }
+        return result;
+    }
+
+    private static void setXmlFeatureIfSupported(DocumentBuilderFactory factory, String feature, boolean enabled) {
+        try {
+            factory.setFeature(feature, enabled);
+        } catch (javax.xml.parsers.ParserConfigurationException | AbstractMethodError ignored) {
+            Log.w(TAG, "XML parser does not support feature: " + feature);
+        }
+    }
+
     public static Vector<ServerEntry> getXmlServerEntries(String xml) {
         Vector<ServerEntry> servers = new Vector<>();
-        DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder dBuilder;
         Document doc;
         try {
-            dBuilder = dbFactory.newDocumentBuilder();
-            doc = dBuilder.parse(new InputSource(new StringReader(xml)));
+            doc = parseXmlDocument(xml);
         }
         catch(Exception e) {
-            Log.e(TAG, "Failed to parse server entries");
+            Log.e(TAG, "Failed to parse server entries", e);
             return servers;
         }
 
+        if (doc.getDocumentElement() == null) {
+            return servers;
+        }
         doc.getDocumentElement().normalize();
 
         NodeList nList = doc.getElementsByTagName("host");
@@ -664,6 +752,9 @@ public class Utils {
                 catch(NumberFormatException e) {
                     continue;
                 }
+                NodeList joincodenode = hostelement.getElementsByTagName("joincode");
+                if (joincodenode.getLength() > 0)
+                    entry.joincode = joincodenode.item(0).getTextContent();
                 NodeList listingnode = hostelement.getElementsByTagName("listing");
                 if (listingnode.getLength() > 0) {
                     switch (listingnode.item(0).getTextContent()) {
@@ -793,6 +884,23 @@ public class Utils {
         return servers;
     }
 
+    private static void writeTrustedCertificate(XmlSerializer serializer, ServerEntry server) throws IOException {
+        boolean hasTlsSettings = (server.cacert != null && !server.cacert.isEmpty())
+                || (server.clientcert != null && !server.clientcert.isEmpty())
+                || (server.clientcertkey != null && !server.clientcertkey.isEmpty())
+                || server.verifypeer;
+        if (!hasTlsSettings) return;
+        serializer.startTag(null, "trusted-certificate");
+        if (server.cacert != null && !server.cacert.isEmpty())
+            serializer.startTag(null, "certificate-authority-pem").text(server.cacert).endTag(null, "certificate-authority-pem");
+        if (server.clientcert != null && !server.clientcert.isEmpty())
+            serializer.startTag(null, "client-certificate-pem").text(server.clientcert).endTag(null, "client-certificate-pem");
+        if (server.clientcertkey != null && !server.clientcertkey.isEmpty())
+            serializer.startTag(null, "client-private-key-pem").text(server.clientcertkey).endTag(null, "client-private-key-pem");
+        serializer.startTag(null, "verify-peer").text(String.valueOf(server.verifypeer)).endTag(null, "verify-peer");
+        serializer.endTag(null, "trusted-certificate");
+    }
+
     public static boolean saveServers(Vector<ServerEntry> servers, String path) {
         try {
             FileOutputStream fos = new FileOutputStream(path);
@@ -808,6 +916,7 @@ public class Utils {
                 serializer.startTag(null, "tcpport").text(String.valueOf(server.tcpport)).endTag(null, "tcpport");
                 serializer.startTag(null, "udpport").text(String.valueOf(server.udpport)).endTag(null, "udpport");
                 serializer.startTag(null, "encrypted").text(String.valueOf(server.encrypted)).endTag(null, "encrypted");
+                writeTrustedCertificate(serializer, server);
                 serializer.startTag(null, "auth");
                 serializer.startTag(null, "username").text(server.username).endTag(null, "username");
                 serializer.startTag(null, "password").text(server.password).endTag(null, "password");
@@ -850,6 +959,7 @@ public class Utils {
             serializer.startTag(null, "tcpport").text(String.valueOf(server.tcpport)).endTag(null, "tcpport");
             serializer.startTag(null, "udpport").text(String.valueOf(server.udpport)).endTag(null, "udpport");
             serializer.startTag(null, "encrypted").text(String.valueOf(server.encrypted)).endTag(null, "encrypted");
+            writeTrustedCertificate(serializer, server);
             
             if ((server.username != null && !server.username.isEmpty()) || 
                 (server.password != null && !server.password.isEmpty()) ||
@@ -909,7 +1019,8 @@ public class Utils {
 
         double d = (volume + 50) / 82.832;
         d = Math.log(d) / 0.0508;
-        return (int)(d + .5);
+        int percent = (int)(d + .5);
+        return Math.max(0, Math.min(100, percent));
     }
 
     public static int refGain(double percent)
@@ -1177,8 +1288,12 @@ public class Utils {
             }
         });
 
-        builder.setPositiveButton(context.getString(R.string.action_select) + ": " + currentViewName, (dialog, which) -> {
-            listener.onChannelSelected(initialViewId, currentViewName);
+        final int selectableChannelId = initialViewId == 0
+                ? service.getTTInstance().getRootChannelID() : initialViewId;
+        final String selectableChannelName = initialViewId == 0
+                ? context.getString(R.string.init_channel) : currentViewName;
+        builder.setPositiveButton(context.getString(R.string.action_select) + ": " + selectableChannelName, (dialog, which) -> {
+            listener.onChannelSelected(selectableChannelId, selectableChannelName);
         });
 
         builder.setNegativeButton(android.R.string.cancel, null);
