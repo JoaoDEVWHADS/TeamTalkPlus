@@ -13,9 +13,15 @@ plugins {
 }
 
 // Single source of truth for the app build version.
+// Alpha builds are identified by the "-alpha" suffix in the version name,
+// e.g. 20261216.092327-alpha. The alpha workflow passes -PupdateChannel=alpha;
+// official/stable builds have no suffix. versionCode stays the build timestamp
+// either way, so it always increases across channels.
+def updateChannel = (project.findProperty('updateChannel') ?: 'stable').toString().toLowerCase()
 def buildTimestamp = new Date()
 def buildTimeZone = TimeZone.getTimeZone('UTC')
-def generatedVersionName = buildTimestamp.format('yyyyMMdd.HHmmss', buildTimeZone)
+def generatedVersionName = buildTimestamp.format('yyyyMMdd.HHmmss', buildTimeZone) +
+        (updateChannel == 'alpha' ? '-alpha' : '')
 def generatedVersionCode = (buildTimestamp.time / 1000L) as int
 
 android {
