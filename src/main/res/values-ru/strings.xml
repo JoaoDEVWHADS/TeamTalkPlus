@@ -1070,4 +1070,9 @@
     <string name="unknown_sources_msg">Чтобы установить обновление, необходимо разрешить установку приложений из неизвестных источников для этого приложения.</string>
     <string name="action_settings_title">Settings</string>
     <string name="root_server">Корень сервера</string>
+    <string name="pref_header_updates">Обновления</string>
+    <string name="pref_title_update_auto_check">Автоматически проверять обновления</string>
+    <string name="pref_summary_update_auto_check">Проверять наличие новой версии при открытии приложения</string>
+    <string name="pref_title_update_alpha_check">Проверять alpha-обновления</string>
+    <string name="pref_summary_update_alpha_check">Проверять также alpha-версии, а не только официальные выпуски</string>
 </resources>

@@ -1070,4 +1070,9 @@
     <string name="unknown_sources_msg">Untuk memasang pembaruan, Anda perlu mengizinkan pemasangan aplikasi dari sumber yang tidak dikenal untuk aplikasi ini.</string>
     <string name="action_settings_title">Setelan</string>
     <string name="root_server">Akar Server</string>
+    <string name="pref_header_updates">Pembaruan</string>
+    <string name="pref_title_update_auto_check">Periksa pembaruan secara otomatis</string>
+    <string name="pref_summary_update_auto_check">Periksa versi baru saat aplikasi dibuka</string>
+    <string name="pref_title_update_alpha_check">Periksa pembaruan alpha</string>
+    <string name="pref_summary_update_alpha_check">Periksa juga versi alpha, bukan hanya rilis resmi</string>
 </resources>

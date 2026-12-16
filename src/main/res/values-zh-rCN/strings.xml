@@ -1070,4 +1070,9 @@
     <string name="unknown_sources_msg">要安装更新，您需要为此应用允许安装来自未知来源的应用。</string>
     <string name="action_settings_title">设置</string>
     <string name="root_server">根服务器</string>
+    <string name="pref_header_updates">更新</string>
+    <string name="pref_title_update_auto_check">自动检查更新</string>
+    <string name="pref_summary_update_auto_check">打开应用时检查新版本</string>
+    <string name="pref_title_update_alpha_check">检查 alpha 更新</string>
+    <string name="pref_summary_update_alpha_check">同时检查 alpha 版本，而不仅是正式版</string>
 </resources>
