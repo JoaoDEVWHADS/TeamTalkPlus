@@ -34,9 +34,12 @@ public class GitHubUpdateManager {
     // List endpoint, not /releases/latest: the latest endpoint never returns
     // prereleases, so alpha builds would be invisible to the updater.
     private static final String REPO_URL = "https://api.github.com/repos/JoaoDEVWHADS/TeamTalkPlus/releases?per_page=100";
-    // Alpha builds carry this identifier at the end of the version/tag,
-    // e.g. v20261216.092327-alpha. Official releases have no suffix.
+    // Builds carry the channel identifier at the end of the version/tag:
+    // alpha builds end in "-alpha" (e.g. v20261216.092327-alpha) and
+    // official/stable builds end in "-stable" (e.g. v20261216.092327-stable).
+    // Older official releases have no suffix and are still recognized.
     static final String ALPHA_SUFFIX = "-alpha";
+    static final String STABLE_SUFFIX = "-stable";
     public static final int REQUEST_INSTALL_UNKNOWN_SOURCES = 10001;
     private final android.app.Activity activity;
     private static final String PREF_PENDING_APK = "pending_update_apk";
@@ -61,6 +64,18 @@ public class GitHubUpdateManager {
 
     static boolean isAlphaTag(String tagName) {
         return tagName != null && tagName.trim().toLowerCase().endsWith(ALPHA_SUFFIX);
+    }
+
+    // The channel identifier does not change the version number itself.
+    private static String stripChannelSuffix(String value) {
+        String lower = value.toLowerCase();
+        if (lower.endsWith(ALPHA_SUFFIX)) {
+            return value.substring(0, value.length() - ALPHA_SUFFIX.length());
+        }
+        if (lower.endsWith(STABLE_SUFFIX)) {
+            return value.substring(0, value.length() - STABLE_SUFFIX.length());
+        }
+        return value;
     }
 
     private class CheckUpdateTask extends AsyncTask<Void, Void, UpdateInfo> {
@@ -216,10 +231,7 @@ public class GitHubUpdateManager {
         if (value.startsWith("v")) {
             value = value.substring(1);
         }
-        // The alpha identifier does not change the version number itself.
-        if (value.toLowerCase().endsWith(ALPHA_SUFFIX)) {
-            value = value.substring(0, value.length() - ALPHA_SUFFIX.length());
-        }
+        value = stripChannelSuffix(value);
 
         // Current/legacy format: yyyyMMdd.HHmmss (example: 20260908.123456)
         if (value.matches("\\d{8}\\.\\d{6}")) {
@@ -250,9 +262,7 @@ public class GitHubUpdateManager {
         if (version == null) return false;
         String value = version.trim();
         if (value.startsWith("v")) value = value.substring(1);
-        if (value.toLowerCase().endsWith(ALPHA_SUFFIX)) {
-            value = value.substring(0, value.length() - ALPHA_SUFFIX.length());
-        }
+        value = stripChannelSuffix(value);
         return value.matches("\\d{4}-\\d{2}-\\d{2}\\.\\d{4}");
     }
 
